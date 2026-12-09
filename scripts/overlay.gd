@@ -1,8 +1,8 @@
 extends CanvasLayer
-# A centred panel used for pause / game over / victory.
+# A centred panel used for pause and game over.
 
-var _box: Control
 var on_pause_key := Callable()   # lets P / Esc close the pause menu
+var _box: Control
 
 
 func _ready() -> void:
@@ -13,15 +13,15 @@ func _ready() -> void:
 func open(title: String, subtitle: String, buttons: Array, color := Color(1, 0.86, 0.6)) -> void:
 	close()
 	_box = ColorRect.new()
-	_box.color = Color(0.03, 0.01, 0.07, 0.62)
+	_box.color = Color(0.03, 0.01, 0.07, 0.65)
 	_box.size = Vector2(1280, 720)
 	add_child(_box)
 	var v := VBoxContainer.new()
 	v.size = Vector2(1280, 720)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 18)
+	v.add_theme_constant_override("separation", 16)
 	_box.add_child(v)
-	for line in [[title, 84, color], [subtitle, 34, Color.WHITE]]:
+	for line in [[title, 80, color], [subtitle, 32, Color.WHITE]]:
 		var l := Global.label(line[0], line[1], line[2])
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
@@ -34,6 +34,8 @@ func open(title: String, subtitle: String, buttons: Array, color := Color(1, 0.8
 			first = btn
 	if first:
 		first.grab_focus.call_deferred()
+	_box.modulate.a = 0.0
+	create_tween().tween_property(_box, "modulate:a", 1.0, 0.3)
 
 
 func _unhandled_input(event: InputEvent) -> void:

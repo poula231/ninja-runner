@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://blvnftvu1gboe"
-path="res://.godot/imported/jokerman.ttf-d4d603494030554c0eef7f18dbafcec4.fontdata"
+uid="uid://2ag83dtm155i"
+path="res://.godot/imported/text.ttf-96cdfd6fc5624dffd3bb89cd8043cefc.fontdata"
 
 [deps]
 
-source_file="res://art/jokerman.ttf"
-dest_files=["res://.godot/imported/jokerman.ttf-d4d603494030554c0eef7f18dbafcec4.fontdata"]
+source_file="res://art/text.ttf"
+dest_files=["res://.godot/imported/text.ttf-96cdfd6fc5624dffd3bb89cd8043cefc.fontdata"]
 
 [params]
 

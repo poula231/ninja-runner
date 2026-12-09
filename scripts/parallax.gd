@@ -6,14 +6,24 @@ extends Node2D
 # in _ready(): 0 = does not move, 1 = moves with the ground.
 
 const THEMES := {
-	"dusk": {"top": Color("2b2a63"), "bottom": Color("f39a7b"), "cloud": Color("ffd3c4"), "mountains": Color("8a6a9e"),
-		"hills": Color("5d4377"), "bamboo": Color("3f2d5a"), "ground": Color("f0d9d6"), "grass": Color("241a38"), "stars": 0.25, "moon": 0.7},
-	"night": {"top": Color("050a24"), "bottom": Color("2c4f86"), "cloud": Color("5a79ad"), "mountains": Color("31497a"),
-		"hills": Color("1f3159"), "bamboo": Color("16223f"), "ground": Color("93a8d6"), "grass": Color("0a1024"), "stars": 1.0, "moon": 1.0},
-	"dawn": {"top": Color("5d8fc4"), "bottom": Color("ffe2b0"), "cloud": Color("ffffff"), "mountains": Color("93adc4"),
-		"hills": Color("5f8a86"), "bamboo": Color("3d6657"), "ground": Color("ffffff"), "grass": Color("27483a"), "stars": 0.0, "moon": 0.15},
-	"boss": {"top": Color("0d0310"), "bottom": Color("8c1f3c"), "cloud": Color("6e2142"), "mountains": Color("4a1634"),
-		"hills": Color("2f0e26"), "bamboo": Color("1c0818"), "ground": Color("a77c92"), "grass": Color("0e040c"), "stars": 0.7, "moon": 0.9},
+	"dusk": {"top": Color("2b2a7a"), "bottom": Color("ff9a6e"), "cloud": Color("ffd9c4"), "mountains": Color("9a6ab4"),
+		"hills": Color("66428c"), "bamboo": Color("43286a"), "ground": Color("fff0ec"), "grass": Color("261640"), "stars": 0.3, "moon": 0.75},
+	"night": {"top": Color("040a2c"), "bottom": Color("2f66b0"), "cloud": Color("5f86c8"), "mountains": Color("33529a"),
+		"hills": Color("1f356e"), "bamboo": Color("15234a"), "ground": Color("a2baf0"), "grass": Color("081028"), "stars": 1.0, "moon": 1.0},
+	"dawn": {"top": Color("4a92e0"), "bottom": Color("ffe6a8"), "cloud": Color("ffffff"), "mountains": Color("86b4d8"),
+		"hills": Color("46988a"), "bamboo": Color("2a7050"), "ground": Color("ffffff"), "grass": Color("1c5034"), "stars": 0.0, "moon": 0.15},
+	"forest": {"top": Color("03161c"), "bottom": Color("1f7a66"), "cloud": Color("2e8a74"), "mountains": Color("1d6358"),
+		"hills": Color("10463e"), "bamboo": Color("0b2f26"), "ground": Color("9fd0b4"), "grass": Color("04150f"), "stars": 0.6, "moon": 0.55},
+	"lake": {"top": Color("0b1240"), "bottom": Color("77b8e8"), "cloud": Color("b4d4ff"), "mountains": Color("5878c0"),
+		"hills": Color("33549a"), "bamboo": Color("223c74"), "ground": Color("b8d8ff"), "grass": Color("0e2048"), "stars": 0.9, "moon": 1.0},
+	"tower": {"top": Color("1a0c08"), "bottom": Color("d08a3c"), "cloud": Color("c88a50"), "mountains": Color("8a5230"),
+		"hills": Color("5a3020"), "bamboo": Color("341a12"), "ground": Color("e8c090"), "grass": Color("1c0c06"), "stars": 0.35, "moon": 0.4},
+	"boss": {"top": Color("0d0310"), "bottom": Color("a0213f"), "cloud": Color("7a2148"), "mountains": Color("52163a"),
+		"hills": Color("340e2a"), "bamboo": Color("1e081a"), "ground": Color("b47c96"), "grass": Color("0e040c"), "stars": 0.7, "moon": 0.9},
+	"void": {"top": Color("000004"), "bottom": Color("3a1a6e"), "cloud": Color("3c2070"), "mountains": Color("22104a"),
+		"hills": Color("160a30"), "bamboo": Color("0a0418"), "ground": Color("6c5494"), "grass": Color("040208"), "stars": 1.0, "moon": 0.0},
+	"gold": {"top": Color("12062e"), "bottom": Color("ff8c3a"), "cloud": Color("ffb46a"), "mountains": Color("7a3268"),
+		"hills": Color("4a1c50"), "bamboo": Color("2a0e34"), "ground": Color("ffd0a0"), "grass": Color("1a0820"), "stars": 1.0, "moon": 0.5},
 }
 
 var speed := 0.0                  # world speed in pixels per second
@@ -21,6 +31,9 @@ var _layers := {}
 var _sky := Gradient.new()
 var _moon := Sprite2D.new()
 var _theme := "dusk"
+var theme: String:
+	get:
+		return _theme
 var _tween: Tween
 
 
@@ -50,6 +63,10 @@ func _ready() -> void:
 	_layer("grass", "bg_grass", 642.0, 1.45, 1.0)
 	_layers["grass"].node.z_index = 20      # in front of the player
 	_layers["bamboo"].node.modulate.a = 0.62
+	# a sea of clouds under the ninja while he flies
+	_layer("below", "bg_clouds", 560.0, 0.9, 1.0, 40.0)
+	_layers["below"].node.modulate.a = 0.0
+	_layers["below"].node.z_index = 1
 	set_theme_now("dusk")
 
 
@@ -73,6 +90,16 @@ func _process(delta: float) -> void:
 		s.region_rect.position.x = l.offset
 
 
+func clouds_below(on: bool, time := 1.2) -> void:
+	create_tween().tween_property(_layers["below"].node, "modulate:a", 0.85 if on else 0.0, maxf(time, 0.01))
+
+
+# hide the floor layers (over water and in the sky)
+func floor_visible(on: bool, time := 0.8) -> void:
+	for id in ["ground", "grass"]:
+		create_tween().tween_property(_layers[id].node, "modulate:a", 1.0 if on else 0.0, time)
+
+
 func set_theme_now(id: String) -> void:
 	_theme = id
 	_blend(1.0, THEMES[id], THEMES[id])
@@ -94,6 +121,8 @@ func _blend(t: float, a: Dictionary, b: Dictionary) -> void:
 	_sky.set_color(1, a.bottom.lerp(b.bottom, t))
 	for id in ["cloud", "mountains", "hills", "bamboo", "ground", "grass"]:
 		var c: Color = a[id].lerp(b[id], t)
+		if id == "cloud":
+			_layers["below"].node.self_modulate = c
 		var node: Sprite2D = _layers[id].node
 		node.self_modulate = c
 	_layers["stars"].node.self_modulate.a = lerpf(a.stars, b.stars, t)

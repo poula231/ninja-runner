@@ -1,311 +1,299 @@
 extends Node2D
-# Both modes start here. Endless never ends; "???" opens a portal at PORTAL_SCORE.
+# The running part: obstacles, crystals, power-ups and each stage's "penalty".
 
-const Parallax := preload("res://scripts/parallax.gd")
-const Ninja := preload("res://scripts/ninja.gd")
-const Overlay := preload("res://scripts/overlay.gd")
+signal scored(total: int)
 
-enum State { RUN, CLEARING, GATE, ENTERING, OVER }
-
-# image, scale, score needed before it appears
 const OBSTACLES := [
 	["cactus_small", 0.95, 0], ["stone", 0.8, 0], ["crate", 0.75, 0],
-	["cactus_tall", 0.9, 10], ["skeleton", 0.85, 10],
-	["cactus_wide", 0.95, 20], ["block", 0.85, 20],
+	["cactus_tall", 0.9, 8], ["skeleton", 0.85, 8],
+	["cactus_wide", 0.95, 16], ["block", 0.85, 16],
 ]
 const DECOR := ["tree", "bush1", "bush2", "grass1", "grass2", "sign"]
-const THEME_ORDER := ["dusk", "night", "dawn"]
-const SHURIKEN_FROM := 30         # flying star: stay on the ground to let it pass
+const POWERS := {"shield": Color(0.4, 0.85, 1.0), "magnet": Color(1.0, 0.5, 0.8)}
 
-var state := State.RUN
-var score := 0
-var speed := 430.0
-var bg: Node2D
+var game: Node2D
 var player: Node2D
-var overlay: CanvasLayer
+var running := false          # spawns new things
+var speed := 0.0
+var base_speed := 440.0
+var cruise := 0.0             # world speed while nothing is spawning (talks, flight)
+var penalty := ""             # "", "dark", "flip", "rewind", "all"
+var decor_on := true
+var score := 0
 var obstacles: Array = []
-var crystals: Array = []
+var items: Array = []
+var shield := false
+var magnet := 0.0
+var shadow_meter := 0.0       # fills with close escapes
+var shadow_mode := 0.0
 
-var _decor_layer := Node2D.new()
+var _decor := Node2D.new()
 var _things := Node2D.new()
-var _to_obstacle := 700.0
+var _bubble := Sprite2D.new()
+var _to_obstacle := 800.0
 var _to_decor := 0.0
-var _score_label: Label
-var _banner: Label
-var _portal: AnimatedSprite2D
-var _kunai: Sprite2D
-var _has_kunai := false
 var _time := 0.0
+var _flip_in := 5.0
 
 
 func _ready() -> void:
-	bg = Parallax.new()
-	add_child(bg)
-	add_child(_decor_layer)
+	add_child(_decor)
 	add_child(_things)
-	player = Ninja.new()
-	player.position = Vector2(240, Global.GROUND_Y)
-	add_child(player)
-	player.died.connect(_on_died)
-
-	var hud := CanvasLayer.new()
-	add_child(hud)
-	_score_label = Global.label("0", 64, Color(1, 0.92, 0.7))
-	_score_label.position = Vector2(30, 14)
-	_score_label.add_theme_font_override("font", ThemeDB.fallback_font)   # clearer digits
-	hud.add_child(_score_label)
-	var best := Global.label("BEST  %d" % Global.best, 28)
-	best.position = Vector2(1000, 26)
-	best.size.x = 250
-	best.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	best.visible = not Global.mystery
-	hud.add_child(best)
-	_banner = Global.label("", 46)
-	_banner.position = Vector2(0, 150)
-	_banner.size.x = 1280
-	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hud.add_child(_banner)
-	overlay = Overlay.new()
-	add_child(overlay)
-
-	for x in [150.0, 620.0, 1080.0]:
+	_bubble.texture = preload("res://art/glow.png")
+	_bubble.scale = Vector2(0.75, 0.85)
+	_bubble.modulate = Color(0.4, 0.85, 1.0, 0.0)
+	add_child(_bubble)
+	for x in [200.0, 700.0, 1150.0]:
 		_spawn_decor(x)
-	_flash_banner("RUN!", 1.2)
-	Global.play_music("run")
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if state == State.OVER:
-		if event.is_action_pressed("restart"):
-			Global.go("game")
-	elif event.is_action_pressed("pause"):
-		_toggle_pause()
+func start(p: String, from_speed := 440.0) -> void:
+	cruise = 0.0
+	penalty = p
+	base_speed = from_speed
+	running = true
+	_to_obstacle = 700.0
+	_flip_in = 6.0
 
 
-func _toggle_pause() -> void:
-	if get_tree().paused:
-		get_tree().paused = false
-		overlay.close()
-	else:
-		get_tree().paused = true
-		overlay.open("PAUSED", "", [["RESUME", _toggle_pause], ["MENU", Global.go.bind("menu")]])
-		overlay.on_pause_key = _toggle_pause
+func stop() -> void:
+	running = false
 
 
-func _process(delta: float) -> void:
-	_time += delta
-	if _kunai and not _has_kunai:
-		_kunai.position.y = Global.GROUND_Y - 80 + sin(_time * 3.0) * 8.0
+# a short breather, used when the rules change mid run
+func breathe(seconds := 1.4) -> void:
+	_to_obstacle = maxf(_to_obstacle, maxf(speed, base_speed) * seconds)
+	_flip_in = 6.0
+
+
+func clear_items() -> void:
+	for i in items:
+		i.node.queue_free()
+	items.clear()
 
 
 func _physics_process(delta: float) -> void:
-	match state:
-		State.RUN:
-			speed = 430.0 + minf(score * 4.0, 380.0)
-			_to_obstacle -= speed * delta
-			if _to_obstacle <= 0.0:
-				_spawn_obstacle()
-		State.CLEARING:
-			if obstacles.is_empty():
-				speed = move_toward(speed, 0.0, 460.0 * delta)
-				if speed == 0.0:
-					_open_gate()
-		State.GATE:
-			_check_gate()
-		State.OVER:
-			speed = 0.0
-	bg.speed = speed
-	_scroll(delta)
+	_time += delta
+	magnet -= delta
+	if shadow_mode > 0.0:
+		shadow_mode -= delta
+		player.invulnerable = maxf(player.invulnerable, 0.1)
+		if shadow_mode <= 0.0:
+			player.sprite.modulate = Color.WHITE
+			player.invulnerable = 0.8
+	var target := cruise
+	if running and player.alive:
+		target = base_speed + minf(score * 3.5, 340.0) + (260.0 if shadow_mode > 0.0 else 0.0)
+	elif (not obstacles.is_empty() or not items.is_empty()) and player.alive:
+		target = base_speed          # let the last things scroll past
+	speed = move_toward(speed, target, (900.0 if target > speed else 560.0) * delta)
+	game.bg.speed = speed
+	if running and player.alive:
+		_to_obstacle -= speed * delta
+		if _to_obstacle <= 0.0:
+			_spawn_obstacle()
+		if penalty == "flip" or penalty == "all":
+			_flip(delta)
+	_move(delta)
+	_bubble.position = player.position + Vector2(0, -58 * player.gravity_dir)
+	_bubble.modulate.a = move_toward(_bubble.modulate.a, 0.55 if shield else 0.0, 3.0 * delta)
 
 
-func _scroll(delta: float) -> void:
-	_to_decor -= speed * delta
-	if _to_decor <= 0.0 and speed > 0.0:
-		_spawn_decor(1500.0)
-	for d in _decor_layer.get_children():
-		d.position.x -= speed * delta
-		if d.position.x < -250:
-			d.queue_free()
+func _flip(delta: float) -> void:
+	_flip_in -= delta
+	# stop spawning a moment before the flip so it is always fair
+	if _flip_in < 1.2:
+		_to_obstacle = maxf(_to_obstacle, speed * 1.4)
+	if _flip_in <= 0.0:
+		_flip_in = randf_range(6.0, 8.0)
+		set_gravity(-player.gravity_dir)
 
-	var body: Rect2 = player.hitbox()
-	for o in obstacles.duplicate():
-		var node: Sprite2D = o.node
-		node.position.x -= speed * delta
-		if o.spin:
-			node.rotation -= 12.0 * delta
-		var rect := Rect2(node.position - o.size / 2.0, o.size)
-		if player.alive and body.intersects(rect):
-			player.die()
-		if not o.passed and rect.end.x < body.position.x and player.alive:
-			o.passed = true
-			_add_score(2)
-		if node.position.x < -150:
-			node.queue_free()
-			obstacles.erase(o)
 
-	for c in crystals.duplicate():
-		c.position.x -= speed * delta
-		c.scale.x = 0.75 + 0.2 * sin(_time * 5.0)
-		if player.alive and body.grow(14).has_point(c.position):
-			_popup("+3", c.position, Color(0.7, 0.95, 1))
-			Global.sfx("crystal", -8.0)
-			crystals.erase(c)
-			c.queue_free()
-			_add_score(3)
-		elif c.position.x < -60:
-			crystals.erase(c)
-			c.queue_free()
+func set_gravity(dir: float) -> void:
+	if player.gravity_dir == dir:
+		return
+	player.gravity_dir = dir
+	player.on_floor = false
+	Global.sfx("portal", -12.0, 1.6)
+	game.cinema.flash(Color(0.6, 0.85, 1.0, 0.35), 0.4)
+
+
+func _surface(g: float) -> float:
+	return Global.GROUND_Y if g > 0.0 else player.CEILING_Y
 
 
 func _spawn_obstacle() -> void:
 	var node := Sprite2D.new()
 	var size: Vector2
 	var spin := false
-	if score >= SHURIKEN_FROM and randf() < 0.22:
+	var g: float = player.gravity_dir
+	if score >= 18 and randf() < 0.2:
 		node.texture = preload("res://art/shuriken.png")
-		size = Vector2(46, 46)
-		node.position = Vector2(1360, Global.GROUND_Y - 175)
+		size = Vector2(44, 44)
+		node.position = Vector2(1380, _surface(g) - 178 * g)
 		spin = true
 	else:
 		var pool := OBSTACLES.filter(func(o): return score >= o[2])
 		var pick: Array = pool.pick_random()
 		node.texture = load("res://art/%s.png" % pick[0])
 		node.scale = Vector2.ONE * pick[1]
+		node.flip_v = g < 0.0
 		var full: Vector2 = node.texture.get_size() * pick[1]
-		size = full * Vector2(0.68, 0.82)          # a forgiving hitbox
-		node.position = Vector2(1360, Global.GROUND_Y - full.y / 2.0 + 4)
+		size = full * Vector2(0.66, 0.8)
+		node.position = Vector2(1380, _surface(g) - (full.y / 2.0 - 4) * g)
 	_things.add_child(node)
-	obstacles.append({"node": node, "size": size, "passed": false, "spin": spin})
+	var rewind := (penalty == "rewind" or penalty == "all") and not spin and randf() < 0.45
+	if rewind:
+		node.modulate = Color(1.0, 0.85, 0.5)
+	obstacles.append({"node": node, "size": size, "passed": false, "spin": spin, "rewind": 1 if rewind else 0, "back": 0.0, "close": false})
 
-	# gap measured in seconds, so it stays fair when the game speeds up
-	_to_obstacle = speed * randf_range(0.9, 1.55)
-	if randf() < 0.4:
-		var c := Sprite2D.new()
-		c.texture = preload("res://art/crystal.png")
-		c.position = Vector2(1360 + _to_obstacle * 0.5, Global.GROUND_Y - [55.0, 190.0].pick_random())
-		_things.add_child(c)
-		crystals.append(c)
+	_to_obstacle = speed * randf_range(0.88, 1.45) + (speed * 0.5 if rewind else 0.0)
+	var x := 1380.0 + _to_obstacle * 0.5
+	if randf() < 0.07 and score > 6:
+		_spawn_item(["shield", "magnet"].pick_random(), Vector2(x, _surface(g) - 150 * g))
+	elif randf() < 0.45:
+		var high: float = [55.0, 185.0].pick_random()
+		for i in 3:
+			_spawn_item("crystal", Vector2(x - 60 + i * 60, _surface(g) - (high + (18 if i == 1 else 0)) * g))
+
+
+func _spawn_item(kind: String, at: Vector2) -> void:
+	var s := Sprite2D.new()
+	if kind == "crystal":
+		s.texture = preload("res://art/crystal.png")
+		s.scale = Vector2(0.75, 0.75)
+	else:
+		s.texture = preload("res://art/glow.png")
+		s.scale = Vector2(0.4, 0.4)
+		s.modulate = POWERS[kind]
+		var l := Global.label("S" if kind == "shield" else "M", 90)
+		l.position = Vector2(-26, -66)
+		s.add_child(l)
+	s.position = at
+	_things.add_child(s)
+	items.append({"node": s, "kind": kind})
 
 
 func _spawn_decor(x: float) -> void:
 	var s := Sprite2D.new()
-	var id: String = DECOR.pick_random()
-	s.texture = load("res://art/%s.png" % id)
+	s.texture = load("res://art/%s.png" % DECOR.pick_random())
 	var z := randf_range(0.8, 1.05)
 	s.scale = Vector2(z, z)
 	s.position = Vector2(x, Global.GROUND_Y - s.texture.get_height() * z / 2.0 + 4)
-	s.modulate = Color(0.68, 0.62, 0.74)     # darker, so it never looks like an obstacle
-	_decor_layer.add_child(s)
+	s.modulate = Color(0.66, 0.6, 0.74)
+	_decor.add_child(s)
 	_to_decor = randf_range(330.0, 620.0)
 
 
-func _add_score(points: int) -> void:
-	score += points
-	_score_label.text = str(score)
-	if not Global.mystery:
-		bg.change_theme(THEME_ORDER[(score / 30) % THEME_ORDER.size()])
-	elif state == State.RUN:
-		if score >= Global.PORTAL_SCORE:
-			state = State.CLEARING
-			Global.stop_music(2.0)
-		elif score >= Global.PORTAL_SCORE / 2:
-			bg.change_theme("night", 6.0)
+func hide_decor() -> void:
+	decor_on = false
+	for d in _decor.get_children():
+		var t := d.create_tween()
+		t.tween_property(d, "modulate:a", 0.0, 0.6)
+		t.tween_callback(d.queue_free)
 
 
-func _popup(text: String, at: Vector2, color: Color) -> void:
-	var l := Global.label(text, 30, color)
-	l.position = at - Vector2(20, 40)
-	add_child(l)
-	var t := l.create_tween()
-	t.tween_property(l, "position:y", l.position.y - 50, 0.6)
-	t.parallel().tween_property(l, "modulate:a", 0.0, 0.6)
-	t.tween_callback(l.queue_free)
+func _move(delta: float) -> void:
+	_to_decor -= speed * delta
+	if _to_decor <= 0.0 and speed > 0.0 and decor_on:
+		_spawn_decor(1550.0)
+	var tint: Color = game.bg.THEMES[game.bg.theme].ground
+	for d in _decor.get_children():
+		d.position.x -= speed * delta
+		d.self_modulate = tint
+		if d.position.x < -250:
+			d.queue_free()
+
+	var body: Rect2 = player.hitbox()
+	for o in obstacles.duplicate():
+		var node: Sprite2D = o.node
+		var move := speed
+		# time rewinds: the obstacle jumps back for a moment, then comes again
+		if o.rewind == 1 and node.position.x < 640:
+			o.rewind = 2
+			o.back = 0.38
+			Global.sfx("portal", -16.0, 2.2)
+		if o.back > 0.0:
+			o.back -= delta
+			move = -speed * 0.7
+		node.position.x -= move * delta
+		if o.spin:
+			node.rotation -= 12.0 * delta
+		var rect := Rect2(node.position - o.size / 2.0, o.size)
+		if player.alive and body.intersects(rect):
+			_hit(o)
+			continue
+		if player.alive and body.grow(26).intersects(rect):
+			o.close = true
+		if not o.passed and rect.end.x < body.position.x and player.alive:
+			o.passed = true
+			add_score(2)
+			if o.close:
+				_charge(0.2)
+				game.popup("CLOSE!", player.chest() + Vector2(30, -50), Color(0.8, 0.7, 1.0))
+		if node.position.x < -150:
+			node.queue_free()
+			obstacles.erase(o)
+
+	for i in items.duplicate():
+		var node: Sprite2D = i.node
+		node.position.x -= speed * delta
+		if i.kind == "crystal":
+			node.scale.x = 0.6 + 0.18 * sin(_time * 6.0 + node.position.x * 0.02)
+			if magnet > 0.0 and node.position.distance_to(player.chest()) < 280.0:
+				node.position = node.position.move_toward(player.chest(), 900.0 * delta)
+		if player.alive and body.grow(18).has_point(node.position):
+			_take(i.kind, node.position)
+			node.queue_free()
+			items.erase(i)
+		elif node.position.x < -60:
+			node.queue_free()
+			items.erase(i)
 
 
-func _flash_banner(text: String, time := 0.0) -> void:
-	_banner.text = text
-	_banner.modulate.a = 1.0
-	if time > 0.0:
-		var t := _banner.create_tween()
-		t.tween_interval(time)
-		t.tween_property(_banner, "modulate:a", 0.0, 0.4)
-
-
-# ---------------- the "???" portal ----------------
-
-func _open_gate() -> void:
-	state = State.GATE
-	for c in crystals:
-		c.queue_free()
-	crystals.clear()
-	player.running = false
-	player.free_move = true
-	player.min_x = 80.0
-	player.max_x = 1090.0
-	bg.change_theme("boss", 3.0)
-	Global.sfx("portal")
-
-	var sheet: Texture2D = preload("res://art/portal_sheet.png")
-	var frames := SpriteFrames.new()
-	frames.set_animation_speed("default", 14.0)
-	for i in 12:
-		var a := AtlasTexture.new()
-		a.atlas = sheet
-		a.region = Rect2(i * 220, 0, 220, 320)
-		frames.add_frame("default", a)
-	_portal = AnimatedSprite2D.new()
-	_portal.sprite_frames = frames
-	_portal.position = Vector2(1090, Global.GROUND_Y - 130)
-	_portal.scale = Vector2.ZERO
-	_portal.modulate = Color(0.45, 0.45, 0.55)    # sleeping until you take the kunai
-	_things.add_child(_portal)
-	_portal.play()
-	_portal.create_tween().tween_property(_portal, "scale", Vector2(0.85, 0.85), 1.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
-	_kunai = Sprite2D.new()
-	_kunai.texture = preload("res://art/kunai.png")
-	_kunai.position = Vector2(680, Global.GROUND_Y - 80)
-	_kunai.rotation = PI                 # point down
-	_kunai.scale = Vector2(0.65, 0.65)
-	var glow := Sprite2D.new()
-	glow.texture = preload("res://art/orb.png")
-	glow.scale = Vector2(2.2, 2.8)
-	glow.show_behind_parent = true
-	glow.modulate = Color(1, 0.9, 0.5, 0.75)
-	_kunai.add_child(glow)
-	_things.add_child(_kunai)
-	_flash_banner("SOMETHING OPENED...\nWALK AND TAKE THE KUNAI  (D)")
-
-
-func _check_gate() -> void:
-	if not _has_kunai and absf(player.position.x - _kunai.position.x) < 40 and player.position.y > Global.GROUND_Y - 120:
-		_has_kunai = true
-		_kunai.queue_free()
-		_kunai = null
-		Global.sfx("power")
-		_popup("KUNAI!", player.position + Vector2(0, -130), Color(1, 0.9, 0.5))
-		_portal.create_tween().tween_property(_portal, "modulate", Color.WHITE, 0.6)
-		_flash_banner("KUNAI UNLOCKED\nNOW ENTER THE PORTAL")
-	if _has_kunai and player.position.x > 1040:
-		state = State.ENTERING
-		player.controls = false
-		player.set_physics_process(false)
-		_banner.text = ""
-		Global.sfx("portal")
-		var t := player.create_tween().set_parallel()
-		t.tween_property(player, "position", _portal.position + Vector2(0, 50), 0.9)
-		t.tween_property(player, "scale", Vector2(0.05, 0.05), 0.9)
-		t.tween_property(player, "rotation", TAU, 0.9)
-		t.chain().tween_callback(Global.go.bind("boss", Color.WHITE))
-
-
-func _on_died() -> void:
-	state = State.OVER
-	Global.stop_music(0.3)
-	if not Global.mystery:
-		Global.save_best(score)
-	await get_tree().create_timer(1.3, false).timeout
-	if not is_inside_tree():
+func _hit(o: Dictionary) -> void:
+	if player.invulnerable > 0.0:
 		return
-	var sub := "SCORE  %d      BEST  %d" % [score, Global.best] if not Global.mystery else "SCORE  %d / %d" % [score, Global.PORTAL_SCORE]
-	overlay.open("YOU FELL", sub, [["AGAIN  (R)", Global.go.bind("game")], ["MENU", Global.go.bind("menu")]])
+	if shield:
+		shield = false
+		player.invulnerable = 1.0
+		Global.sfx("hit", -2.0, 0.7)
+		game.shake(0.3)
+		o.node.queue_free()
+		obstacles.erase(o)
+		return
+	game.shake(0.45)
+	player.die()
+
+
+func _take(kind: String, at: Vector2) -> void:
+	match kind:
+		"crystal":
+			Global.sfx("crystal", -11.0, randf_range(0.98, 1.1))
+			add_score(1)
+			_charge(0.035)
+		"shield":
+			shield = true
+			Global.sfx("power", -6.0)
+			game.popup("SHIELD", at, POWERS.shield)
+		"magnet":
+			magnet = 9.0
+			Global.sfx("power", -6.0, 1.3)
+			game.popup("MAGNET", at, POWERS.magnet)
+
+
+func _charge(v: float) -> void:
+	if shadow_mode > 0.0 or player.shadow_strength <= 0.0:
+		return
+	shadow_meter += v
+	if shadow_meter >= 1.0:
+		shadow_meter = 0.0
+		shadow_mode = 4.0
+		player.sprite.modulate = Color(0.55, 0.5, 1.4, 0.85)
+		Global.sfx("portal", -8.0, 1.4)
+		game.popup("SHADOW MODE!", player.chest() + Vector2(0, -90), Color(0.75, 0.65, 1.0))
+
+
+func add_score(points: int) -> void:
+	score += points
+	scored.emit(score)

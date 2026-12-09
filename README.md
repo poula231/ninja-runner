@@ -1,1 +1,31 @@
-# ninja-runner
+# Ninja Runner: Shadow Echo
+
+A 2D story game made in Godot 4.7 (GL Compatibility). Run, talk, fight bosses, in one seamless scene.
+
+## Play
+Open the folder in Godot 4.7 and press F5.
+
+| Key | Action |
+|---|---|
+| Space / W / Up | jump (press twice for a double jump) |
+| A D / arrows | move (in fights) |
+| J / X / click | throw kunai |
+| K / Shift | dash (unlocked in chapter 2) |
+| L / C | parry (unlocked in chapter 3) |
+| I / Q | slow time (unlocked in the final chapter) |
+| Space / Enter | next line in a cutscene, Tab skips the scene |
+| P / Esc | pause, M mute, F11 full screen |
+
+Menu: **???** is the story (no spoilers here), **ENDLESS** is a score run, **CONTINUE** resumes your chapter.
+
+## Where things are
+- `scripts/story.gd`: the director. All chapters, cutscenes and dialogue lines (English) live here.
+- `scripts/game.gd`: the one scene (HUD, camera, darkness, water). `cinema.gd`: dialogue box, cards, flashes.
+- `scripts/runner.gd`: the running part and its penalties. `arena.gd` + `boss_*.gd`: boss fights.
+- `scripts/global.gd`: input, music, saving, scene changes. `Global.PORTAL_SCORE` is the score that opens the portal in the prologue.
+- `art/`, `audio/`, `shaders/`.
+
+## Credits and licences
+- Ninja and ninja girl art: GameArt2D.com free packs (CC0). Other characters and bosses are recoloured or drawn for this project.
+- Fonts: Bangers and Nunito (SIL OFL, see `licenses/`).
+- Music: composed for this project and rendered with FluidSynth and the FluidR3 GM soundfont.
