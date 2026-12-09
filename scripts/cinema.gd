@@ -42,11 +42,7 @@ func _ready() -> void:
 	_top.position.y = -70
 	_bottom.position.y = 720
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.02, 0.11, 0.9)
-	style.set_corner_radius_all(18)
-	style.set_border_width_all(2)
-	style.border_color = Color(1, 0.88, 0.66, 0.75)
+	var style: StyleBox = Global.panel_style()
 	_box.add_theme_stylebox_override("panel", style)
 	_box.position = Vector2(160, BOX_Y)
 	_box.size = Vector2(960, 112)

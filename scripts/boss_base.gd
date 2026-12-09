@@ -23,6 +23,15 @@ var goal := Vector2.ZERO
 var warnings: Array[Rect2] = []
 
 
+# outline, light from above and a thin rim: makes flat art feel solid
+func shade(node: CanvasItem, size := 3.0, outline := Color(0.04, 0.02, 0.08)) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/shade.gdshader")
+	m.set_shader_parameter("outline_size", size)
+	m.set_shader_parameter("outline_color", outline)
+	node.material = m
+
+
 func setup(a: Node2D) -> void:
 	arena = a
 	player = a.player

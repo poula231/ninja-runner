@@ -174,11 +174,78 @@ func _spawn_item(kind: String, at: Vector2) -> void:
 	items.append({"node": s, "kind": kind})
 
 
+# things that hang from the top: chains, banners, lanterns. They sway.
+func _spawn_hanging(x: float, kind: String) -> void:
+	var holder := Node2D.new()
+	holder.position = Vector2(x, -10.0)
+	var tint := Color(0.7, 0.66, 0.8)
+	var chain := Sprite2D.new()
+	chain.texture = preload("res://art/prop_chain.png")
+	chain.centered = false
+	chain.offset = Vector2(-20, 0)
+	chain.modulate = tint
+	var drop := randf_range(0.45, 1.0)
+	chain.scale = Vector2(1.0, drop)
+	holder.add_child(chain)
+	var end := Vector2(0, chain.texture.get_height() * drop - 6.0)
+	if kind == "lantern":
+		var glow := Sprite2D.new()
+		glow.texture = preload("res://art/glow.png")
+		glow.position = end + Vector2(0, 26)
+		glow.scale = Vector2(0.7, 0.7)
+		glow.modulate = Color(1.0, 0.72, 0.3, 0.55)
+		var mat := CanvasItemMaterial.new()
+		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		glow.material = mat
+		holder.add_child(glow)
+		var lamp := Sprite2D.new()
+		lamp.texture = preload("res://art/lantern.png")
+		lamp.position = end + Vector2(0, 28)
+		lamp.scale = Vector2(0.5, 0.5)
+		holder.add_child(lamp)
+		var flicker := glow.create_tween().set_loops()
+		flicker.tween_property(glow, "modulate:a", randf_range(0.35, 0.45), randf_range(0.15, 0.4))
+		flicker.tween_property(glow, "modulate:a", randf_range(0.55, 0.75), randf_range(0.15, 0.4))
+	else:
+		var flag := Sprite2D.new()
+		flag.texture = preload("res://art/prop_banner.png")
+		flag.centered = false
+		flag.offset = Vector2(-45, 0)
+		flag.position = end
+		flag.modulate = tint
+		holder.add_child(flag)
+	var sway := holder.create_tween().set_loops()
+	var amp := randf_range(0.03, 0.07)
+	var dur := randf_range(1.4, 2.4)
+	holder.rotation = -amp
+	sway.tween_property(holder, "rotation", amp, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	sway.tween_property(holder, "rotation", -amp, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_decor.add_child(holder)
+
+
 func _spawn_decor(x: float) -> void:
+	var th: String = game.bg.theme
+	if th == "forest" and randf() < 0.4:
+		_spawn_hanging(x, "lantern")
+		_to_decor = randf_range(240.0, 480.0)
+		return
+	if th == "tower" and randf() < 0.3:
+		_spawn_hanging(x, "banner" if randf() < 0.3 else "chain")
+		_to_decor = randf_range(380.0, 700.0)
+		return
+	var pool: Array = DECOR
+	if th == "lake" or th == "night":
+		pool = ["prop_reeds", "prop_reeds", "prop_lily", "prop_stone", "grass1"]
+	elif th == "tower":
+		pool = ["prop_stone", "prop_stone", "bush2", "grass2", "sign"]
+	elif th == "boss" or th == "void":
+		pool = ["prop_stone", "grass1", "grass2"]
+	elif th == "forest":
+		pool = ["tree", "tree", "bush1", "bush2", "grass1", "prop_reeds"]
 	var s := Sprite2D.new()
-	s.texture = load("res://art/%s.png" % DECOR.pick_random())
-	var z := randf_range(0.8, 1.05)
-	s.scale = Vector2(z, z)
+	s.texture = load("res://art/%s.png" % pool.pick_random())
+	var z := randf_range(0.8, 1.15)
+	s.scale = Vector2(z * (1.0 if randf() < 0.5 else -1.0), z)    # mirror some, so repeats are less obvious
 	s.position = Vector2(x, Global.GROUND_Y - s.texture.get_height() * z / 2.0 + 4)
 	s.modulate = Color(0.66, 0.6, 0.74)
 	_decor.add_child(s)
@@ -200,7 +267,8 @@ func _move(delta: float) -> void:
 	var tint: Color = game.bg.THEMES[game.bg.theme].ground
 	for d in _decor.get_children():
 		d.position.x -= speed * delta
-		d.self_modulate = tint
+		if d is Sprite2D:
+			d.self_modulate = tint
 		if d.position.x < -250:
 			d.queue_free()
 

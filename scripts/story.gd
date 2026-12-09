@@ -982,7 +982,8 @@ func _credits() -> void:
 	layer.add_child(roll)
 	var y := 0.0
 	for line in [["NINJA RUNNER", 92], ["SHADOW ECHO", 46], ["", 60], ["a game by", 28], ["POULA", 54], ["", 60],
-			["ninja art", 28], ["GameArt2D.com  (CC0)", 40], ["", 40], ["fonts", 28], ["Bangers  and  Nunito  (OFL)", 40], ["", 90],
+			["ninja art", 28], ["GameArt2D.com  (CC0)", 40], ["", 40], ["fonts", 28], ["Bangers  and  Nunito  (OFL)", 40], ["", 40],
+			["music", 28], ["composed with FluidSynth  /  FluidR3 GM", 40], ["", 40], ["effects, interface and scenery", 28], ["made with Claude  (Anthropic)", 40], ["", 90],
 			["THANK YOU FOR PLAYING", 56]]:
 		var l := Global.centered(line[0], line[1], y, Color(1, 0.93, 0.76))
 		roll.add_child(l)
@@ -1393,7 +1394,8 @@ func _orb(at: Vector2, color: Color, size := 0.35) -> Node2D:
 	trail.initial_velocity_max = 40.0
 	trail.scale_amount_min = 3.0
 	trail.scale_amount_max = 8.0
-	trail.color = Color(color, 0.7)
+	trail.color = Color(color, 0.8)
+	Global.fx(trail, "dot", true, 2.4)
 	holder.add_child(trail)
 	for part in [[size, color], [size * 0.4, Color.WHITE]]:
 		var s := Sprite2D.new()
@@ -1401,6 +1403,10 @@ func _orb(at: Vector2, color: Color, size := 0.35) -> Node2D:
 		s.scale = Vector2.ONE * part[0]
 		s.modulate = part[1]
 		holder.add_child(s)
+		# the glow breathes a little instead of being a flat disc
+		var pulse := s.create_tween().set_loops()
+		pulse.tween_property(s, "scale", s.scale * randf_range(1.08, 1.2), randf_range(0.35, 0.6)).set_trans(Tween.TRANS_SINE)
+		pulse.tween_property(s, "scale", s.scale, randf_range(0.35, 0.6)).set_trans(Tween.TRANS_SINE)
 	add_child(holder)
 	return holder
 
@@ -1420,6 +1426,7 @@ func _burst(at: Vector2, color: Color, amount := 40, power := 380.0) -> void:
 	p.scale_amount_max = 9.0
 	p.color = color
 	p.z_index = 6
+	Global.fx(p, "spark" if amount > 30 else "dot", true, 2.8)
 	add_child(p)
 	p.emitting = true
 	p.finished.connect(p.queue_free)

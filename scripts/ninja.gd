@@ -82,7 +82,8 @@ func _ready() -> void:
 	_dust.initial_velocity_max = 150.0
 	_dust.scale_amount_min = 3.0
 	_dust.scale_amount_max = 7.0
-	_dust.color = Color(1, 0.93, 0.85, 0.35)
+	_dust.color = Color(1, 0.93, 0.85, 0.5)
+	Global.fx(_dust, "smoke", false, 3.2)
 	add_child(_dust)
 
 	_sparks.position = Vector2(0, -50)
@@ -99,6 +100,7 @@ func _ready() -> void:
 	_sparks.scale_amount_max = 7.0
 	_sparks.color = Color(1, 0.87, 0.25, 0.85)
 	_sparks.local_coords = false
+	Global.fx(_sparks, "spark", true, 2.6)
 	_sparks.emitting = false
 	add_child(_sparks)
 

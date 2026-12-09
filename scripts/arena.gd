@@ -145,7 +145,8 @@ func splash(x: float) -> void:
 	p.gravity = Vector2(0, 900)
 	p.scale_amount_min = 3.0
 	p.scale_amount_max = 9.0
-	p.color = Color(0.75, 0.9, 1.0, 0.8)
+	p.color = Color(0.8, 0.93, 1.0, 0.9)
+	Global.fx(p, "dot", false, 2.0)
 	add_child(p)
 	p.emitting = true
 	p.finished.connect(p.queue_free)
@@ -277,16 +278,43 @@ func _strike(from_echo: bool, at: Vector2) -> void:
 
 
 func spark(at: Vector2, color: Color) -> void:
+	# a star flash, a ring and a few flying sparks: every hit looks a little different
 	var s := Sprite2D.new()
-	s.texture = preload("res://art/glow.png")
+	s.texture = preload("res://art/fx_spark.png")
 	s.position = at
+	s.rotation = randf() * TAU
 	s.modulate = color
-	s.scale = Vector2(0.18, 0.18)
+	s.scale = Vector2(0.4, 0.4)
+	s.material = _additive()
 	add_child(s)
-	var t := s.create_tween()
-	t.tween_property(s, "scale", Vector2(0.6, 0.6), 0.18)
-	t.parallel().tween_property(s, "modulate:a", 0.0, 0.18)
-	t.tween_callback(s.queue_free)
+	var t := s.create_tween().set_parallel()
+	t.tween_property(s, "scale", Vector2.ONE * randf_range(1.0, 1.5), 0.2).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	t.tween_property(s, "rotation", s.rotation + randf_range(-0.6, 0.6), 0.2)
+	t.tween_property(s, "modulate:a", 0.0, 0.2)
+	t.chain().tween_callback(s.queue_free)
+	var p := CPUParticles2D.new()
+	p.position = at
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = 9
+	p.lifetime = 0.45
+	p.spread = 180.0
+	p.gravity = Vector2(0, 500)
+	p.initial_velocity_min = 120.0
+	p.initial_velocity_max = 380.0
+	p.scale_amount_min = 1.5
+	p.scale_amount_max = 3.5
+	p.color = color
+	Global.fx(p, "spark", true, 2.6)
+	add_child(p)
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+
+func _additive() -> CanvasItemMaterial:
+	var m := CanvasItemMaterial.new()
+	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	return m
 
 
 func _shots(dt: float) -> void:

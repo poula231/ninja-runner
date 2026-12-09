@@ -20,6 +20,7 @@ func _init() -> void:
 func _ready() -> void:
 	sprite.texture = preload("res://art/boss_keeper.png")
 	sprite.position = Vector2(0, -190)
+	shade(sprite, 3.5)
 	add_child(sprite)
 	for p in LAMPS:
 		var holder := Node2D.new()

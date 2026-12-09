@@ -25,11 +25,13 @@ func _ready() -> void:
 		s.texture = preload("res://art/boss_serpent_body.png")
 		s.scale = Vector2.ONE * (1.0 - i * 0.045)
 		s.z_index = -1
+		shade(s, 3.0, Color(0.0, 0.05, 0.1))
 		add_child(s)
 		s.top_level = true
 		s.position = Vector2(-400, 900)
 		body_parts.append(s)
 	head.texture = preload("res://art/boss_serpent_head.png")
+	shade(head, 3.5, Color(0.0, 0.05, 0.1))
 	add_child(head)
 	position = Vector2(1000, 900)
 

@@ -11,6 +11,9 @@ const SHEETS := {
 }
 
 var sprite := AnimatedSprite2D.new()
+var _base := Vector2.ONE
+var _phase := randf() * TAU
+var _age := 0.0
 var shadow := 1.0:                # Master Sora has none. Watch his feet
 	set(v):
 		shadow = v
@@ -24,6 +27,18 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO)
 
 
+func _process(delta: float) -> void:
+	_age += delta
+	if sprite.animation == "Idle":
+		# slow breathing, a little uneven, with a gentle sway
+		var b := sin(_age * 2.3 + _phase) * 0.011 + sin(_age * 0.9 + _phase * 2.0) * 0.006
+		sprite.scale = Vector2(_base.x * (1.0 - b * 0.45), _base.y * (1.0 + b))
+		sprite.rotation = sin(_age * 1.1 + _phase) * 0.012
+	else:
+		sprite.scale = _base
+		sprite.rotation = 0.0
+
+
 static func create(who: String, at: Vector2, face := 1.0) -> Node2D:
 	var a = load("res://scripts/actor.gd").new()
 	var d: Array = SHEETS[who]
@@ -31,6 +46,7 @@ static func create(who: String, at: Vector2, face := 1.0) -> Node2D:
 	a.sprite.centered = false
 	a.sprite.offset = d[2]
 	a.sprite.scale = Vector2(d[3], d[3])
+	a._base = a.sprite.scale
 	a.sprite.flip_h = face < 0.0
 	a.add_child(a.sprite)
 	a.position = at

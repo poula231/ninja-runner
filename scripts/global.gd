@@ -138,11 +138,50 @@ func _fade_out(p: AudioStreamPlayer, time: float) -> void:
 			p.stop())
 
 
+# Soft particles instead of the default little squares.
+# kind: dot, spark, smoke. Call it AFTER the scale and colour were set.
+# grow: how big the soft shape is compared with the old square.
+func fx(p: CPUParticles2D, kind := "dot", additive := true, grow := 2.4) -> CPUParticles2D:
+	var tex: Texture2D = load("res://art/fx_%s.png" % kind)
+	p.texture = tex
+	var k: float = grow / (tex.get_width() * 0.5)
+	p.scale_amount_min *= k
+	p.scale_amount_max *= k
+	if additive:
+		var m := CanvasItemMaterial.new()
+		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		p.material = m
+	var curve := Curve.new()
+	curve.add_point(Vector2(0.0, 0.7))
+	curve.add_point(Vector2(0.25, 1.0))
+	curve.add_point(Vector2(1.0, 0.1))
+	p.scale_amount_curve = curve
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.65), Color(1, 1, 1, 0)])
+	p.color_ramp = g
+	if kind == "smoke":
+		p.angle_min = -90.0
+		p.angle_max = 90.0
+		p.angular_velocity_min = -40.0
+		p.angular_velocity_max = 40.0
+	return p
+
+
+func panel_style() -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	s.texture = load("res://art/ui_panel.png")
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		s.set_texture_margin(side, 30.0)
+		s.set_content_margin(side, 10.0)
+	return s
+
+
 func sfx(sound: String, volume := -4.0, pitch := 1.0) -> void:
 	var p := AudioStreamPlayer.new()
 	p.stream = load("res://audio/sfx_%s.wav" % sound)
 	p.volume_db = volume
-	p.pitch_scale = pitch
+	p.pitch_scale = pitch * randf_range(0.95, 1.05)    # no two hits sound exactly alike
 	add_child(p)
 	p.finished.connect(p.queue_free)
 	p.play()
@@ -196,13 +235,10 @@ func button(text: String, action: Callable, width := 300.0) -> Button:
 	b.add_theme_font_override("font", title_font)
 	b.add_theme_font_size_override("font_size", 36)
 	for state in ["normal", "hover", "pressed", "focus"]:
-		var box := StyleBoxFlat.new()
-		box.bg_color = Color(0.09, 0.05, 0.17, 0.85) if state == "normal" else Color(0.38, 0.16, 0.52, 0.95)
-		box.set_corner_radius_all(18)
-		box.set_border_width_all(3)
-		box.border_color = Color(1, 0.86, 0.6) if state != "normal" else Color(1, 1, 1, 0.35)
-		if state == "focus":
-			box.draw_center = false
+		var box := StyleBoxTexture.new()
+		box.texture = load("res://art/ui_button.png" if state == "normal" else "res://art/ui_button_hot.png")
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			box.set_texture_margin(side, 30.0)
 		b.add_theme_stylebox_override(state, box)
 	b.pressed.connect(action)
 	b.mouse_entered.connect(b.grab_focus)

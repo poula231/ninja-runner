@@ -29,6 +29,7 @@ var invincible := false          # used by the automatic tests
 
 var stage := Node2D.new()        # actors and props
 var _ambient := CPUParticles2D.new()
+var _ambient_k := 2.0 / 32.0            # soft dot size compared with the old squares
 var _water := ColorRect.new()
 var _mirror := ColorRect.new()
 var _gears := Node2D.new()
@@ -124,6 +125,7 @@ void fragment() {
 	_ambient.spread = 40.0
 	_ambient.gravity = Vector2.ZERO
 	_ambient.z_index = 3
+	Global.fx(_ambient, "dot", true, 2.0)
 	add_child(_ambient)
 
 
@@ -149,8 +151,8 @@ func set_world(theme: String, time := 2.5) -> void:
 	_ambient.direction = l[1]
 	_ambient.initial_velocity_min = l[2] * 0.5
 	_ambient.initial_velocity_max = l[2]
-	_ambient.scale_amount_min = 1.5
-	_ambient.scale_amount_max = l[3]
+	_ambient.scale_amount_min = 1.5 * _ambient_k
+	_ambient.scale_amount_max = l[3] * _ambient_k
 	_gears.visible = true
 	create_tween().tween_property(_gears, "modulate:a", 1.0 if theme == "tower" else 0.0, maxf(time, 0.01))
 
@@ -235,10 +237,16 @@ func _bar(pos: Vector2, size: Vector2, fill: Color) -> ProgressBar:
 	b.size = size
 	b.show_percentage = false
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for part in [["background", Color(0.08, 0.03, 0.1, 0.8)], ["fill", fill]]:
-		var box := StyleBoxFlat.new()
-		box.bg_color = part[1]
-		box.set_corner_radius_all(int(size.y / 2))
+	var fill_art := "ui_bar_gold" if fill.g > 0.8 else "ui_bar_red"
+	if fill.b > 0.9:
+		fill_art = "ui_bar_gold"
+	for part in [["background", "ui_bar_back"], ["fill", fill_art]]:
+		var box := StyleBoxTexture.new()
+		box.texture = load("res://art/%s.png" % part[1])
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			box.set_texture_margin(side, 12.0)
+		if part[0] == "fill":
+			box.modulate_color = Color(0.62, 0.5, 1.0) if fill.b > 0.9 else Color.WHITE
 		b.add_theme_stylebox_override(part[0], box)
 	_hud.add_child(b)
 	return b

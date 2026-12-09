@@ -23,6 +23,7 @@ func _ready() -> void:
 	arena.add_child(_beam)
 	_beam.visible = false
 	sprite.texture = preload("res://art/boss_clock.png")
+	shade(sprite, 3.5, Color(0.1, 0.05, 0.02))
 	add_child(sprite)
 	for i in 6:
 		var g := Sprite2D.new()

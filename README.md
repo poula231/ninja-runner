@@ -25,7 +25,11 @@ Menu: **???** is the story (no spoilers here), **ENDLESS** is a score run, **CON
 - `scripts/global.gd`: input, music, saving, scene changes. `Global.PORTAL_SCORE` is the score that opens the portal in the prologue.
 - `art/`, `audio/`, `shaders/`.
 
+Music: see `MUSIC.md` (how to swap songs, and what is legal to use).
+
 ## Credits and licences
 - Ninja and ninja girl art: GameArt2D.com free packs (CC0). Other characters and bosses are recoloured or drawn for this project.
 - Fonts: Bangers and Nunito (SIL OFL, see `licenses/`).
-- Music: composed for this project and rendered with FluidSynth and the FluidR3 GM soundfont.
+- Music: composed for this project and rendered with FluidSynth and the FluidR3 GM soundfont (see `MUSIC.md`).
+- Soft particle textures, dialogue and button frames, health bars, scenery props (reeds, chains, banners, stones), boss shading shader, scene code and story text: made with Claude (Anthropic) for this project.
+- Note: Steam and Google Play ask you to say if AI was used to make content. Answer honestly in the store form.
