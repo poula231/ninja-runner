@@ -14,9 +14,12 @@ Open the folder in Godot 4.7 and press F5.
 | L / C | parry (unlocked in chapter 3) |
 | I / Q | slow time (unlocked in the final chapter) |
 | Space / Enter | next line in a cutscene, Tab skips the scene |
-| P / Esc | pause, M mute, F11 full screen |
+| P / Esc | pause menu (Resume, Restart, Settings, Menu), M mute, F11 or Alt+Enter full screen |
 
 Menu: **???** is the story (no spoilers here), **ENDLESS** is a score run, **CONTINUE** resumes your chapter.
+
+Settings (main menu or pause menu): music volume, effects volume, full screen. They are saved in `user://save.cfg`.
+If full screen does nothing while you test inside the Godot editor, turn off "Embed Game on Next Play" in the editor's Game tab, or run the exported game: an embedded game window cannot go full screen.
 
 ## Where things are
 - `scripts/story.gd`: the director. All chapters, cutscenes and dialogue lines (English) live here.

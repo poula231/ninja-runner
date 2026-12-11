@@ -265,7 +265,7 @@ func _strike(from_echo: bool, at: Vector2) -> void:
 		_next_twin = _time + 3.0
 		amount += 2.0
 		game.popup("TWIN STRIKE!", at + Vector2(-60, -30), Color(0.6, 0.75, 1.0))
-		game.shake(0.2)
+		game.impact(2)
 		_last_own_hit = -9.0
 		_last_echo_hit = -9.0
 	elif from_echo:
@@ -274,6 +274,7 @@ func _strike(from_echo: bool, at: Vector2) -> void:
 		_last_own_hit = _time
 	spark(at, Color(0.6, 0.75, 1.0) if from_echo else Color(1, 0.95, 0.8))
 	Global.sfx("hit", -9.0, randf_range(0.9, 1.15))
+	game.impact(0)
 	boss.damage(amount)
 
 
@@ -353,6 +354,7 @@ func _shots(dt: float) -> void:
 				player.invulnerable = maxf(player.invulnerable, 0.15)
 				Global.sfx("hit", -2.0, 1.5)
 				game.popup("PARRY!", p, Color(0.6, 0.95, 1.0))
+				game.impact(1)
 				continue
 			if player.dash_time <= 0.0:
 				hurt_player(p.x)
@@ -449,7 +451,7 @@ func hurt_player(from_x: float, force := false) -> void:
 		return
 	if force and player.invulnerable > 0.9:
 		return
-	game.shake(0.28)
+	game.impact(1)
 	game.tint(Color(1.0, 0.1, 0.2, 0.22), 0.25)
 	player.invulnerable = 1.4
 	if not invincible:

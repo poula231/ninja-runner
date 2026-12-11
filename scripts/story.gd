@@ -228,8 +228,8 @@ func _shadow_fight(retry: bool) -> void:
 	await _uncine()
 	boss.sprite.scale = Vector2(0.62, 0.62)
 	boss.go("rest", 1.0)
-	arena.echo_mode = "hostile"
 	banner("J or CLICK to throw  -  beware your own echo", 3.2)
+	_later(14.0, func(): arena.add_echo("hostile"))     # the echo joins in a little later, so the opening is fair
 	if not await _fight("SHADOW"):
 		return
 
@@ -701,6 +701,7 @@ func _mirror_fight(retry: bool) -> bool:
 	boss.go("rest", 1.2)
 	arena.can_slow = true
 	boss.angry.connect(_shadow_breaks_free)
+	_later(22.0, func(): _shadow_breaks_free(2))         # help arrives early even if the fight is going slowly
 	if not await _fight("THE HOLLOW"):
 		return false
 	await _cine()
@@ -714,6 +715,14 @@ func _mirror_fight(retry: bool) -> bool:
 	_drop_arena()
 	look_reset(1.0)
 	return true
+
+
+# runs `what` after some seconds of the fight, only if the same arena is still running
+func _later(seconds: float, what: Callable) -> void:
+	var mine := arena
+	await get_tree().create_timer(seconds, false).timeout
+	if arena != null and arena == mine and arena.running:
+		what.call()
 
 
 func _shadow_breaks_free(phase: int) -> void:

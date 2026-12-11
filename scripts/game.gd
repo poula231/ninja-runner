@@ -37,6 +37,8 @@ var _dark := ColorRect.new()
 var _dark_target := 0.0
 var lamps_for_dark: Array = []
 var _tint := ColorRect.new()
+var _impact := ColorRect.new()          # the two-tone "impact frame"
+var _next_impact := 0.0
 var _hud := CanvasLayer.new()
 var _score: Label
 var _info: Label
@@ -193,6 +195,38 @@ void fragment() {
 	_tint.color = Color(0, 0, 0, 0)
 	_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_tint)
+	var inv := Shader.new()
+	inv.code = """shader_type canvas_item;
+uniform sampler2D scr : hint_screen_texture, filter_nearest;
+void fragment() {
+	float l = dot(texture(scr, SCREEN_UV).rgb, vec3(0.3, 0.59, 0.11));
+	COLOR = vec4(vec3(1.0 - step(0.28, l)), 1.0);
+}"""
+	var imat := ShaderMaterial.new()
+	imat.shader = inv
+	_impact.material = imat
+	_impact.size = Vector2(1280, 720)
+	_impact.visible = false
+	_impact.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_impact)
+
+
+# Impact: a tiny freeze, a kick of shake and, for the big ones, one inverted two-tone frame
+# like in anime.  power 0 = normal hit, 1 = heavy hit, 2 = boss phase / twin strike / finisher.
+func impact(power := 0) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _next_impact and power < 2:
+		return
+	_next_impact = now + (0.22 if power == 0 else 0.4)
+	Global.hit_stop([0.035, 0.07, 0.11][power])
+	if power >= 1:
+		shake([0.0, 0.25, 0.45][power])
+	if power >= 2:
+		tint(Color(1, 1, 1, 0.5), 0.35)
+		_impact.visible = true
+		await get_tree().create_timer(0.07, true, false, true).timeout
+		if is_instance_valid(_impact):
+			_impact.visible = false
 
 
 func set_darkness(v: float) -> void:
@@ -426,8 +460,16 @@ func toggle_pause() -> void:
 		overlay.close()
 	else:
 		get_tree().paused = true
-		overlay.open("PAUSED", "", [["RESUME", toggle_pause], ["MENU", Global.go.bind("menu")]])
-		overlay.on_pause_key = toggle_pause
+		_pause_menu()
+
+
+func _pause_menu() -> void:
+	overlay.open("PAUSED", "", [
+		["RESUME", toggle_pause],
+		["RESTART", Global.go.bind("game")],
+		["SETTINGS", func(): overlay.open_settings(_pause_menu)],
+		["MENU", Global.go.bind("menu")]])
+	overlay.on_pause_key = toggle_pause
 
 
 func _on_died() -> void:

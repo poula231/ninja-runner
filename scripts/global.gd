@@ -12,6 +12,10 @@ var checkpoint := "start"         # "start" or "boss": where a retry begins
 var reached := 0                  # furthest chapter saved
 var best := 0
 var finished := false
+var music_vol := 0.8              # 0..1, set in SETTINGS
+var sfx_vol := 0.9
+var fullscreen := false
+var _stopping := false
 var moves := {"jump": 0, "throw": 0, "dash": 0, "parry": 0}   # the final boss studies these
 var title_font: FontFile = preload("res://art/title.ttf")
 var text_font: FontFile = preload("res://art/text.ttf")
@@ -43,8 +47,14 @@ func _ready() -> void:
 		click.button_index = MOUSE_BUTTON_LEFT
 		InputMap.action_add_event(action, click)
 
+	for bus in ["Music", "SFX"]:
+		AudioServer.add_bus()
+		var idx := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(idx, bus)
+		AudioServer.set_bus_send(idx, "Master")
 	for i in 2:
 		var p := AudioStreamPlayer.new()
+		p.bus = "Music"
 		p.volume_db = -60.0
 		add_child(p)
 		_players.append(p)
@@ -74,15 +84,48 @@ void fragment() {
 		reached = cfg.get_value("game", "reached", 0)
 		finished = cfg.get_value("game", "finished", false)
 		moves = cfg.get_value("game", "moves", moves)
+		music_vol = clampf(float(cfg.get_value("settings", "music", music_vol)), 0.0, 1.0)
+		sfx_vol = clampf(float(cfg.get_value("settings", "sfx", sfx_vol)), 0.0, 1.0)
+		fullscreen = bool(cfg.get_value("settings", "fullscreen", false))
+	apply_settings()
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
+	# _input (not _unhandled_input): a focused button must never swallow F11 or M
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_M:
 			AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
-		elif event.physical_keycode == KEY_F11:
-			var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		elif event.physical_keycode == KEY_F11 or (event.physical_keycode == KEY_ENTER and event.alt_pressed):
+			set_fullscreen(not fullscreen)
+			get_viewport().set_input_as_handled()
+
+
+func apply_settings() -> void:
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Music"), linear_to_db(maxf(music_vol, 0.0001)))
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("Music"), music_vol <= 0.001)
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("SFX"), linear_to_db(maxf(sfx_vol, 0.0001)))
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("SFX"), sfx_vol <= 0.001)
+	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.window_get_mode() != want and DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_mode(want)
+
+
+func set_fullscreen(on: bool) -> void:
+	fullscreen = on
+	apply_settings()
+	save()
+
+
+# a very short freeze when something heavy lands (real time, so it ignores time_scale)
+func hit_stop(seconds: float) -> void:
+	if _stopping or Engine.time_scale < 0.99 or get_tree().paused:
+		return
+	_stopping = true
+	Engine.time_scale = 0.03
+	await get_tree().create_timer(seconds, true, false, true).timeout
+	if Engine.time_scale < 0.5:
+		Engine.time_scale = 1.0
+	_stopping = false
 
 
 func save() -> void:
@@ -91,6 +134,9 @@ func save() -> void:
 	cfg.set_value("game", "reached", reached)
 	cfg.set_value("game", "finished", finished)
 	cfg.set_value("game", "moves", moves)
+	cfg.set_value("settings", "music", music_vol)
+	cfg.set_value("settings", "sfx", sfx_vol)
+	cfg.set_value("settings", "fullscreen", fullscreen)
 	cfg.save(SAVE_PATH)
 
 
@@ -180,6 +226,7 @@ func panel_style() -> StyleBoxTexture:
 func sfx(sound: String, volume := -4.0, pitch := 1.0) -> void:
 	var p := AudioStreamPlayer.new()
 	p.stream = load("res://audio/sfx_%s.wav" % sound)
+	p.bus = "SFX"
 	p.volume_db = volume
 	p.pitch_scale = pitch * randf_range(0.95, 1.05)    # no two hits sound exactly alike
 	add_child(p)
@@ -228,12 +275,12 @@ func centered(text: String, size: int, y: float, color := Color.WHITE) -> Label:
 	return l
 
 
-func button(text: String, action: Callable, width := 300.0) -> Button:
+func button(text: String, action: Callable, width := 300.0, height := 64.0, size := 36) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(width, 64)
+	b.custom_minimum_size = Vector2(width, height)
 	b.add_theme_font_override("font", title_font)
-	b.add_theme_font_size_override("font_size", 36)
+	b.add_theme_font_size_override("font_size", size)
 	for state in ["normal", "hover", "pressed", "focus"]:
 		var box := StyleBoxTexture.new()
 		box.texture = load("res://art/ui_button.png" if state == "normal" else "res://art/ui_button_hot.png")

@@ -104,11 +104,13 @@ func damage(amount: float) -> void:
 		rotation = 0.0
 		warnings.clear()
 		defeated.emit()
+		arena.game.impact(2)
 		return
 	var next := 1 + int((1.0 - health / max_health) * phases)
 	if next > phase:
 		phase = next
 		angry.emit(phase)
+		arena.game.impact(2)
 		on_phase()
 	if dazed <= 0.0:
 		daze += amount
@@ -117,6 +119,7 @@ func damage(amount: float) -> void:
 			dazed = 2.6
 			warnings.clear()
 			arena.banner("DAZED!  STRIKE NOW", 1.2)
+			arena.game.impact(1)
 			Global.sfx("power", -6.0, 0.8)
 
 
